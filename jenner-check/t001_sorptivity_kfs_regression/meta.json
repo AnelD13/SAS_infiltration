@@ -1,0 +1,7 @@
+{
+  "bundle": "t001_sorptivity_kfs_regression",
+  "source_file": "Infiltration.sas",
+  "source_blob_sha": "c34364f7ff7a4e9cc23d2553950b8b9eaa445960",
+  "source_commit": "1e3ef29d8339ab1d3e0d7c13eb67e0f9165aad60",
+  "notes": "Sorptivity/Kfs section of Infiltration.sas (lines 24-92): the S_K_regression and calculate_S_K macros, PROC REG per treatment x block, PROC APPEND, PROC PRINT. The PROC IMPORT of InfiltrationRaw.xlsx is replaced by an inline sample (two treatments x four blocks, 80 rows); the macro call is written as %calculate_S_K; (the macro takes no parameters); the PROC EXPORT is omitted."
+}

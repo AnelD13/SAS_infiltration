@@ -1,0 +1,463 @@
+1          options obs=100; /* cap input rows for the captured run */
+NOTE: Option OBS changed to 100.
+2
+3          /* Raw field data (subset of InfiltrationRaw.xlsx, two treatments) stands in for the PROC IMPORT */
+4          data infiltrationraw;
+5            length Block $ 6 Treatment $ 25;
+6            input Block $ Treatment $ TimeS TimeH Infiltration CI IncrementDepth TimeInterval thalf fp;
+7            datalines;
+88         ;
+89         run;
+NOTE: DATA WORK.INFILTRATIONRAW
+
+NOTE: Processing inline DATALINES (80 lines)
+
+NOTE: The data set WORK.INFILTRATIONRAW has 80 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+90
+91         title Calculate slope and intercept values;
+92         /* create empty data frame */
+93         data InfilNewData;
+94           length Block $6 Treatment $ 25. Slope 4 Kfs 4; /* Define variable types and lengths */
+95           keep Block Treatment Slope Kfs;
+96           stop;
+97         run;
+NOTE: DATA WORK.INFILNEWDATA
+
+NOTE: Variable Block is uninitialized.
+NOTE: Variable Treatment is uninitialized.
+NOTE: Variable Slope is uninitialized.
+NOTE: Variable Kfs is uninitialized.
+
+NOTE: The data set WORK.INFILNEWDATA has 0 observations and 4 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+98
+99         proc sql;
+100          select distinct Treatment into :treatment_list separated by ' ' from infiltrationraw;
+101        quit;
+NOTE: PROC SQL 
+
+NOTE: PROC SQL statement used.
+102
+103        %macro S_K_regression(treatment, block, InfilNewData); /* Filter the data for the current treatment */
+104        ods graphics off; /* disables the creation of function related plots as external jpg files */
+105        data treatment_data;
+106            set infiltrationraw;
+107            where Treatment = "&treatment" and Block = "&block";
+108          run;
+109
+110          proc reg data=treatment_data outest=reg_out; /* Perform linear regression */
+111            model fp = thalf;
+112          run;
+113
+114          data slope_intercept; /* Calculate the slope and intercept */
+115            set reg_out;
+116            Slope = thalf;
+117            Kfs = intercept;
+118            Block = "&block";
+119            Treatment = "&treatment";
+120        	length Block $6 Treatment $ 15. Slope 4 Kfs 4;
+121          run;
+122
+123          proc append base=InfilNewData data=slope_intercept force; /* Append the results to the main dataframe */
+124          run;
+125
+126          proc datasets library=work nolist; /* Clear temporary datasets */
+127            delete treatment_data reg_out slope_intercept;
+128          run;
+129          quit;
+130        %mend;
+131
+132        /* Loop through each block */
+133        %macro calculate_S_K;
+134          %do treatment_index = 1 %to %sysfunc(countw(&treatment_list));
+135            %let treatment = %scan(&treatment_list, &treatment_index);
+136            /* Loop through each block for the current treatment */
+137            %do block_index = 1 %to &num_blocks; /* Assuming you have a macro variable num_blocks with the number of unique blocks */
+138              %let block = Block&block_index;
+139              /* Call the regression macro for the current treatment and block */
+140              %S_K_regression(&treatment, &block, InfilNewData);
+141            %end;
+142          %end;
+143        %mend;
+144        proc sql; /* Initialize the number of unique blocks */
+145          select count(distinct Block) into :num_blocks from infiltrationraw;
+146        quit;
+NOTE: PROC SQL 
+
+NOTE: PROC SQL statement used.
+147        %calculate_S_K; /* Call the macro to process all treatment-block combinations */
+NOTE: ODS Graphics is OFF.
+NOTE: DATA WORK.TREATMENT_DATA
+
+
+NOTE: There were 10 observations read from the data set WORK.INFILTRATIONRAW.
+      WHERE (Treatment='Biochar10tha') and (Block='Block1');
+NOTE: The data set WORK.TREATMENT_DATA has 10 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC REG data=WORK.TREATMENT_DATA
+
+NOTE: PROC REG: processed 1 job(s) in batch
+NOTE: OUTEST dataset WORK.REG_OUT written with 1 observations.
+NOTE: DATA WORK.SLOPE_INTERCEPT
+
+WARNING: Length of character variable Treatment has already been set.
+         Use the LENGTH statement as the very first statement in the DATA STEP to declare the length of a character variable.
+
+NOTE: There were 1 observations read from the data set WORK.REG_OUT.
+NOTE: The data set WORK.SLOPE_INTERCEPT has 1 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC APPEND base=WORK.INFILNEWDATA data=WORK.SLOPE_INTERCEPT
+
+NOTE: Appending WORK.SLOPE_INTERCEPT to WORK.INFILNEWDATA.
+WARNING: Variable _MODEL_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _TYPE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _DEPVAR_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _RMSE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Intercept was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable thalf was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable fp was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Treatment has different lengths on BASE and DATA files (BASE 25 DATA 12).
+NOTE: There were 1 observations read from the data set WORK.SLOPE_INTERCEPT.
+NOTE: 1 observations added.
+NOTE: The data set WORK.INFILNEWDATA has 1 observations and 4 variables.
+NOTE: PROC DATASETS library=WORK
+
+NOTE: Deleting WORK.TREATMENT_DATA (memtype=DATA).
+NOTE: Deleting WORK.REG_OUT (memtype=DATA).
+NOTE: Deleting WORK.SLOPE_INTERCEPT (memtype=DATA).
+NOTE: ODS Graphics is OFF.
+NOTE: DATA WORK.TREATMENT_DATA
+
+
+NOTE: There were 8 observations read from the data set WORK.INFILTRATIONRAW.
+      WHERE (Treatment='Biochar10tha') and (Block='Block2');
+NOTE: The data set WORK.TREATMENT_DATA has 8 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC REG data=WORK.TREATMENT_DATA
+
+NOTE: PROC REG: processed 1 job(s) in batch
+NOTE: OUTEST dataset WORK.REG_OUT written with 1 observations.
+NOTE: DATA WORK.SLOPE_INTERCEPT
+
+WARNING: Length of character variable Treatment has already been set.
+         Use the LENGTH statement as the very first statement in the DATA STEP to declare the length of a character variable.
+
+NOTE: There were 1 observations read from the data set WORK.REG_OUT.
+NOTE: The data set WORK.SLOPE_INTERCEPT has 1 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC APPEND base=WORK.INFILNEWDATA data=WORK.SLOPE_INTERCEPT
+
+NOTE: Appending WORK.SLOPE_INTERCEPT to WORK.INFILNEWDATA.
+WARNING: Variable _MODEL_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _TYPE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _DEPVAR_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _RMSE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Intercept was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable thalf was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable fp was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Treatment has different lengths on BASE and DATA files (BASE 25 DATA 12).
+NOTE: There were 1 observations read from the data set WORK.SLOPE_INTERCEPT.
+NOTE: 1 observations added.
+NOTE: The data set WORK.INFILNEWDATA has 2 observations and 4 variables.
+NOTE: PROC DATASETS library=WORK
+
+NOTE: Deleting WORK.TREATMENT_DATA (memtype=DATA).
+NOTE: Deleting WORK.REG_OUT (memtype=DATA).
+NOTE: Deleting WORK.SLOPE_INTERCEPT (memtype=DATA).
+NOTE: ODS Graphics is OFF.
+NOTE: DATA WORK.TREATMENT_DATA
+
+
+NOTE: There were 10 observations read from the data set WORK.INFILTRATIONRAW.
+      WHERE (Treatment='Biochar10tha') and (Block='Block3');
+NOTE: The data set WORK.TREATMENT_DATA has 10 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC REG data=WORK.TREATMENT_DATA
+
+NOTE: PROC REG: processed 1 job(s) in batch
+NOTE: OUTEST dataset WORK.REG_OUT written with 1 observations.
+NOTE: DATA WORK.SLOPE_INTERCEPT
+
+WARNING: Length of character variable Treatment has already been set.
+         Use the LENGTH statement as the very first statement in the DATA STEP to declare the length of a character variable.
+
+NOTE: There were 1 observations read from the data set WORK.REG_OUT.
+NOTE: The data set WORK.SLOPE_INTERCEPT has 1 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC APPEND base=WORK.INFILNEWDATA data=WORK.SLOPE_INTERCEPT
+
+NOTE: Appending WORK.SLOPE_INTERCEPT to WORK.INFILNEWDATA.
+WARNING: Variable _MODEL_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _TYPE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _DEPVAR_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _RMSE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Intercept was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable thalf was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable fp was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Treatment has different lengths on BASE and DATA files (BASE 25 DATA 12).
+NOTE: There were 1 observations read from the data set WORK.SLOPE_INTERCEPT.
+NOTE: 1 observations added.
+NOTE: The data set WORK.INFILNEWDATA has 3 observations and 4 variables.
+NOTE: PROC DATASETS library=WORK
+
+NOTE: Deleting WORK.TREATMENT_DATA (memtype=DATA).
+NOTE: Deleting WORK.REG_OUT (memtype=DATA).
+NOTE: Deleting WORK.SLOPE_INTERCEPT (memtype=DATA).
+NOTE: ODS Graphics is OFF.
+NOTE: DATA WORK.TREATMENT_DATA
+
+
+NOTE: There were 10 observations read from the data set WORK.INFILTRATIONRAW.
+      WHERE (Treatment='Biochar10tha') and (Block='Block4');
+NOTE: The data set WORK.TREATMENT_DATA has 10 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC REG data=WORK.TREATMENT_DATA
+
+NOTE: PROC REG: processed 1 job(s) in batch
+NOTE: OUTEST dataset WORK.REG_OUT written with 1 observations.
+NOTE: DATA WORK.SLOPE_INTERCEPT
+
+WARNING: Length of character variable Treatment has already been set.
+         Use the LENGTH statement as the very first statement in the DATA STEP to declare the length of a character variable.
+
+NOTE: There were 1 observations read from the data set WORK.REG_OUT.
+NOTE: The data set WORK.SLOPE_INTERCEPT has 1 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC APPEND base=WORK.INFILNEWDATA data=WORK.SLOPE_INTERCEPT
+
+NOTE: Appending WORK.SLOPE_INTERCEPT to WORK.INFILNEWDATA.
+WARNING: Variable _MODEL_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _TYPE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _DEPVAR_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _RMSE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Intercept was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable thalf was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable fp was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Treatment has different lengths on BASE and DATA files (BASE 25 DATA 12).
+NOTE: There were 1 observations read from the data set WORK.SLOPE_INTERCEPT.
+NOTE: 1 observations added.
+NOTE: The data set WORK.INFILNEWDATA has 4 observations and 4 variables.
+NOTE: PROC DATASETS library=WORK
+
+NOTE: Deleting WORK.TREATMENT_DATA (memtype=DATA).
+NOTE: Deleting WORK.REG_OUT (memtype=DATA).
+NOTE: Deleting WORK.SLOPE_INTERCEPT (memtype=DATA).
+NOTE: ODS Graphics is OFF.
+NOTE: DATA WORK.TREATMENT_DATA
+
+
+NOTE: There were 10 observations read from the data set WORK.INFILTRATIONRAW.
+      WHERE (Treatment='Control1') and (Block='Block1');
+NOTE: The data set WORK.TREATMENT_DATA has 10 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC REG data=WORK.TREATMENT_DATA
+
+NOTE: PROC REG: processed 1 job(s) in batch
+NOTE: OUTEST dataset WORK.REG_OUT written with 1 observations.
+NOTE: DATA WORK.SLOPE_INTERCEPT
+
+WARNING: Length of character variable Treatment has already been set.
+         Use the LENGTH statement as the very first statement in the DATA STEP to declare the length of a character variable.
+
+NOTE: There were 1 observations read from the data set WORK.REG_OUT.
+NOTE: The data set WORK.SLOPE_INTERCEPT has 1 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC APPEND base=WORK.INFILNEWDATA data=WORK.SLOPE_INTERCEPT
+
+NOTE: Appending WORK.SLOPE_INTERCEPT to WORK.INFILNEWDATA.
+WARNING: Variable _MODEL_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _TYPE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _DEPVAR_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _RMSE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Intercept was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable thalf was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable fp was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Treatment has different lengths on BASE and DATA files (BASE 25 DATA 8).
+NOTE: There were 1 observations read from the data set WORK.SLOPE_INTERCEPT.
+NOTE: 1 observations added.
+NOTE: The data set WORK.INFILNEWDATA has 5 observations and 4 variables.
+NOTE: PROC DATASETS library=WORK
+
+NOTE: Deleting WORK.TREATMENT_DATA (memtype=DATA).
+NOTE: Deleting WORK.REG_OUT (memtype=DATA).
+NOTE: Deleting WORK.SLOPE_INTERCEPT (memtype=DATA).
+NOTE: ODS Graphics is OFF.
+NOTE: DATA WORK.TREATMENT_DATA
+
+
+NOTE: There were 10 observations read from the data set WORK.INFILTRATIONRAW.
+      WHERE (Treatment='Control1') and (Block='Block2');
+NOTE: The data set WORK.TREATMENT_DATA has 10 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC REG data=WORK.TREATMENT_DATA
+
+NOTE: PROC REG: processed 1 job(s) in batch
+NOTE: OUTEST dataset WORK.REG_OUT written with 1 observations.
+NOTE: DATA WORK.SLOPE_INTERCEPT
+
+WARNING: Length of character variable Treatment has already been set.
+         Use the LENGTH statement as the very first statement in the DATA STEP to declare the length of a character variable.
+
+NOTE: There were 1 observations read from the data set WORK.REG_OUT.
+NOTE: The data set WORK.SLOPE_INTERCEPT has 1 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC APPEND base=WORK.INFILNEWDATA data=WORK.SLOPE_INTERCEPT
+
+NOTE: Appending WORK.SLOPE_INTERCEPT to WORK.INFILNEWDATA.
+WARNING: Variable _MODEL_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _TYPE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _DEPVAR_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _RMSE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Intercept was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable thalf was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable fp was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Treatment has different lengths on BASE and DATA files (BASE 25 DATA 8).
+NOTE: There were 1 observations read from the data set WORK.SLOPE_INTERCEPT.
+NOTE: 1 observations added.
+NOTE: The data set WORK.INFILNEWDATA has 6 observations and 4 variables.
+NOTE: PROC DATASETS library=WORK
+
+NOTE: Deleting WORK.TREATMENT_DATA (memtype=DATA).
+NOTE: Deleting WORK.REG_OUT (memtype=DATA).
+NOTE: Deleting WORK.SLOPE_INTERCEPT (memtype=DATA).
+NOTE: ODS Graphics is OFF.
+NOTE: DATA WORK.TREATMENT_DATA
+
+
+NOTE: There were 12 observations read from the data set WORK.INFILTRATIONRAW.
+      WHERE (Treatment='Control1') and (Block='Block3');
+NOTE: The data set WORK.TREATMENT_DATA has 12 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC REG data=WORK.TREATMENT_DATA
+
+NOTE: PROC REG: processed 1 job(s) in batch
+NOTE: OUTEST dataset WORK.REG_OUT written with 1 observations.
+NOTE: DATA WORK.SLOPE_INTERCEPT
+
+WARNING: Length of character variable Treatment has already been set.
+         Use the LENGTH statement as the very first statement in the DATA STEP to declare the length of a character variable.
+
+NOTE: There were 1 observations read from the data set WORK.REG_OUT.
+NOTE: The data set WORK.SLOPE_INTERCEPT has 1 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC APPEND base=WORK.INFILNEWDATA data=WORK.SLOPE_INTERCEPT
+
+NOTE: Appending WORK.SLOPE_INTERCEPT to WORK.INFILNEWDATA.
+WARNING: Variable _MODEL_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _TYPE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _DEPVAR_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _RMSE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Intercept was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable thalf was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable fp was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Treatment has different lengths on BASE and DATA files (BASE 25 DATA 8).
+NOTE: There were 1 observations read from the data set WORK.SLOPE_INTERCEPT.
+NOTE: 1 observations added.
+NOTE: The data set WORK.INFILNEWDATA has 7 observations and 4 variables.
+NOTE: PROC DATASETS library=WORK
+
+NOTE: Deleting WORK.TREATMENT_DATA (memtype=DATA).
+NOTE: Deleting WORK.REG_OUT (memtype=DATA).
+NOTE: Deleting WORK.SLOPE_INTERCEPT (memtype=DATA).
+NOTE: ODS Graphics is OFF.
+NOTE: DATA WORK.TREATMENT_DATA
+
+
+NOTE: There were 10 observations read from the data set WORK.INFILTRATIONRAW.
+      WHERE (Treatment='Control1') and (Block='Block4');
+NOTE: The data set WORK.TREATMENT_DATA has 10 observations and 10 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC REG data=WORK.TREATMENT_DATA
+
+NOTE: PROC REG: processed 1 job(s) in batch
+NOTE: OUTEST dataset WORK.REG_OUT written with 1 observations.
+NOTE: DATA WORK.SLOPE_INTERCEPT
+
+WARNING: Length of character variable Treatment has already been set.
+         Use the LENGTH statement as the very first statement in the DATA STEP to declare the length of a character variable.
+
+NOTE: There were 1 observations read from the data set WORK.REG_OUT.
+NOTE: The data set WORK.SLOPE_INTERCEPT has 1 observations and 11 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+NOTE: PROC APPEND base=WORK.INFILNEWDATA data=WORK.SLOPE_INTERCEPT
+
+NOTE: Appending WORK.SLOPE_INTERCEPT to WORK.INFILNEWDATA.
+WARNING: Variable _MODEL_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _TYPE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _DEPVAR_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable _RMSE_ was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Intercept was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable thalf was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable fp was not found on BASE file. The variable will not be added to the BASE file.
+WARNING: Variable Treatment has different lengths on BASE and DATA files (BASE 25 DATA 8).
+NOTE: There were 1 observations read from the data set WORK.SLOPE_INTERCEPT.
+NOTE: 1 observations added.
+NOTE: The data set WORK.INFILNEWDATA has 8 observations and 4 variables.
+NOTE: PROC DATASETS library=WORK
+
+NOTE: Deleting WORK.TREATMENT_DATA (memtype=DATA).
+NOTE: Deleting WORK.REG_OUT (memtype=DATA).
+NOTE: Deleting WORK.SLOPE_INTERCEPT (memtype=DATA).
+148
+149        proc print data=InfilNewData;
+150        run;
+NOTE: PROC PRINT data=WORK.INFILNEWDATA
+
+NOTE: PROC PRINT completed: 8 observations printed, 4 variables
+151
+152        /* Create column for sorptivity which is slope * 2 & rename intercept to K */
+153        data InfilNewData;
+154          set InfilNewData;
+155          Sorptivity = Slope * 2;
+156        run;
+NOTE: DATA WORK.INFILNEWDATA
+
+
+NOTE: There were 8 observations read from the data set WORK.INFILNEWDATA.
+NOTE: The data set WORK.INFILNEWDATA has 8 observations and 5 variables.
+NOTE: DATA elapsed:
+  wall  0.00 seconds
+  cpu   0.00 seconds
+157
+158        proc print data=InfilNewData;
+159        run;
+NOTE: PROC PRINT data=WORK.INFILNEWDATA
+
+NOTE: PROC PRINT completed: 8 observations printed, 5 variables
